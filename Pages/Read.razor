@@ -3,6 +3,7 @@
 @inject BookService Library
 @inject AuthService Auth
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>@(book is null ? "Reading" : $"{book.Title} · nookbookie")</PageTitle>
 
@@ -57,7 +58,7 @@ else
         else
         {
             <article class="reader-page">
-                <p class="chapter-kicker">Chapter @chapter.ChapterNumber</p>
+                <p class="chapter-kicker">Chapter @chapter.ChapterNumber &nbsp;· &nbsp;Page @(pageIndex+1)</p>
                 <h2>@chapter.Title</h2>
 
                 @if (Current is null)
@@ -110,6 +111,7 @@ else
     private List<BookPage> pages = new();
     private int pageIndex;
     private bool loading = true;
+    private bool scrollTopPending;
     private string? error;
 
     private BookPage? Current => pageIndex >= 0 && pageIndex < pages.Count ? pages[pageIndex] : null;
@@ -172,11 +174,24 @@ else
         loading = false;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!scrollTopPending || loading) return;
+        scrollTopPending = false;
+
+        try
+        {
+            await JS.InvokeVoidAsync("window.scrollTo", new { top = 0, left = 0, behavior = "instant" });
+        }
+        catch { }
+    }
+
     private async Task Next()
     {
         if (pageIndex < pages.Count - 1)
         {
             pageIndex++;
+            scrollTopPending = true;
             await TrackAsync();
         }
     }
@@ -186,6 +201,7 @@ else
         if (pageIndex > 0)
         {
             pageIndex--;
+            scrollTopPending = true;
             await TrackAsync();
         }
     }
