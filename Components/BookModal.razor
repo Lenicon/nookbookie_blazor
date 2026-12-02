@@ -37,8 +37,8 @@
                     <button type="button"
                             class="star-btn @(IsSaved ? "on" : "")"
                             @onclick="ToggleStar"
-                            title="@(IsSaved ? "Remove from my shelf" : "Save to my shelf")"
-                            aria-label="@(IsSaved ? "Remove from my shelf" : "Save to my shelf")"
+                            title="@(IsSaved ? "Remove from your shelf" : "Save to your shelf")"
+                            aria-label="@(IsSaved ? "Remove from your shelf" : "Save to your shelf")"
                             aria-pressed="@(IsSaved ? "true" : "false")">
                         @(IsSaved ? "★" : "☆")
                     </button>
