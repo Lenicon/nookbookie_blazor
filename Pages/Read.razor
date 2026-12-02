@@ -1,0 +1,198 @@
+@page "/read/{BookId:guid}"
+@page "/read/{BookId:guid}/{ChapterNumber:int}"
+@inject BookService Library
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>@(book is null ? "Reading" : $"{book.Title} · nookbookie")</PageTitle>
+
+@if (loading)
+{
+    <p class="muted center">Opening the book…</p>
+}
+else if (error is not null)
+{
+    <div class="notice error">@error</div>
+}
+else if (book is null)
+{
+    <div class="empty-state">
+        <h1>We couldn't find that book</h1>
+        <p>It may be a private draft, or it may have been taken off the shelf.</p>
+        <a class="btn btn-primary" href="">Back to the library</a>
+    </div>
+}
+else
+{
+    <div class="reader">
+        <div class="reader-top">
+            <a class="back-link" href="">← Library</a>
+            <div class="reader-title">
+                <h1>@book.Title</h1>
+                <p class="byline">by @book.AuthorName</p>
+            </div>
+
+            @if (book.Chapters.Count > 0)
+            {
+                <select class="input chapter-select"
+                        aria-label="Jump to chapter"
+                        value="@(chapter?.ChapterNumber ?? 0)"
+                        @onchange="OnChapterPicked">
+                    @foreach (var c in book.Chapters)
+                    {
+                        <option value="@c.ChapterNumber">Chapter @c.ChapterNumber · @c.Title</option>
+                    }
+                </select>
+            }
+        </div>
+
+        @if (book.Chapters.Count == 0)
+        {
+            <div class="reader-page"><p class="muted">This book doesn't have any chapters yet.</p></div>
+        }
+        else if (chapter is null)
+        {
+            <div class="reader-page"><p class="muted">That chapter doesn't exist.</p></div>
+        }
+        else
+        {
+            <article class="reader-page">
+                <p class="chapter-kicker">Chapter @chapter.ChapterNumber</p>
+                <h2>@chapter.Title</h2>
+
+                @if (Current is null)
+                {
+                    <p class="muted">This chapter is still blank.</p>
+                }
+                else if (string.IsNullOrWhiteSpace(Current.Content))
+                {
+                    <p class="muted">This page is still blank.</p>
+                }
+                else
+                {
+                    <div class="page-text-read">@Current.Content</div>
+                }
+            </article>
+
+            <div class="pager">
+                <button type="button" class="btn btn-soft" disabled="@(pageIndex <= 0)" @onclick="Prev">← Previous</button>
+                <span class="muted">Page @(pages.Count == 0 ? 0 : pageIndex + 1) of @pages.Count</span>
+                @if (pageIndex < pages.Count - 1)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="Next">Next →</button>
+                }
+                else if (NextChapter is not null)
+                {
+                    <a class="btn btn-primary" href="@($"read/{book.Id}/{NextChapter.ChapterNumber}")">Next chapter →</a>
+                }
+                else
+                {
+                    <span class="the-end">The End</span>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid BookId { get; set; }
+    [Parameter] public int? ChapterNumber { get; set; }
+
+    private Book? book;
+    private Chapter? chapter;
+    private List<BookPage> pages = new();
+    private int pageIndex;
+    private bool loading = true;
+    private string? error;
+
+    private BookPage? Current => pageIndex >= 0 && pageIndex < pages.Count ? pages[pageIndex] : null;
+
+    private Chapter? NextChapter =>
+        book is null || chapter is null
+            ? null
+            : book.Chapters.FirstOrDefault(c => c.ChapterNumber > chapter.ChapterNumber);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            if (book is null || book.Id != BookId)
+            {
+                book = await Library.GetBookAsync(BookId);
+                if (Auth.IsSignedIn) await Library.RefreshSavedAsync();
+            }
+
+            chapter = null;
+            pages = new List<BookPage>();
+            pageIndex = 0;
+
+            if (book is null || book.Chapters.Count == 0)
+            {
+                loading = false;
+                return;
+            }
+
+            // Which chapter? An explicit one, otherwise where the reader left off, otherwise the first.
+            BookPage? resume = null;
+            if (ChapterNumber is int wanted)
+            {
+                chapter = book.Chapters.FirstOrDefault(c => c.ChapterNumber == wanted);
+            }
+            else
+            {
+                if (Auth.IsSignedIn && Library.SavedBookIds.Contains(BookId))
+                    resume = await Library.GetLastReadPageAsync(BookId);
+
+                chapter = resume is null
+                    ? book.Chapters[0]
+                    : book.Chapters.FirstOrDefault(c => c.Id == resume.ChapterId) ?? book.Chapters[0];
+            }
+
+            if (chapter is not null)
+            {
+                pages = await Library.GetPagesAsync(chapter.Id);
+                if (resume is not null && resume.ChapterId == chapter.Id)
+                    pageIndex = Math.Max(0, pages.FindIndex(p => p.Id == resume.Id));
+                await TrackAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        loading = false;
+    }
+
+    private async Task Next()
+    {
+        if (pageIndex < pages.Count - 1)
+        {
+            pageIndex++;
+            await TrackAsync();
+        }
+    }
+
+    private async Task Prev()
+    {
+        if (pageIndex > 0)
+        {
+            pageIndex--;
+            await TrackAsync();
+        }
+    }
+
+    private void OnChapterPicked(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var n))
+            Nav.NavigateTo($"read/{BookId}/{n}");
+    }
+
+    /// <summary>Remembers where you are, but only for books on your shelf.</summary>
+    private async Task TrackAsync()
+    {
+        if (Current is null) return;
+        try { await Library.SaveProgressAsync(BookId, Current.Id); } catch { }
+    }
+}
