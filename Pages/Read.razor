@@ -34,7 +34,7 @@ else
 
             @if (book.Chapters.Count > 0)
             {
-                <select class="input chapter-select"
+                <select class="input chapter-select cursor-pointer"
                         aria-label="Jump to chapter"
                         value="@(chapter?.ChapterNumber ?? 0)"
                         @onchange="OnChapterPicked">
