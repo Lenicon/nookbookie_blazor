@@ -75,7 +75,14 @@ else
             </article>
 
             <div class="pager">
-                <button type="button" class="btn btn-soft" disabled="@(pageIndex <= 0)" @onclick="Prev">← Previous</button>
+                @if (pageIndex <= 0 && (chapter?.ChapterNumber ?? 0) > 1)
+                {
+                    <a class="btn btn-soft" href="@($"read/{book.Id}/{chapter?.ChapterNumber - 1}")">← Previous chapter</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-soft" disabled="@(pageIndex <= 0)" @onclick="Prev">← Previous</button>
+                }
                 <span class="muted">Page @(pages.Count == 0 ? 0 : pageIndex + 1) of @pages.Count</span>
                 @if (pageIndex < pages.Count - 1)
                 {

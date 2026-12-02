@@ -255,7 +255,7 @@ else
         }
         await Library.SetPublishedAsync(book.Id, publish);
         book.IsPublished = publish;
-        ShowToast(publish ? "Your book is on the shelf 🎉" : "Moved back to drafts");
+        ShowToast(publish ? "Your book is on the shelf! Yay!" : "Moved back to drafts");
     });
 
     private async Task DeleteBook()
