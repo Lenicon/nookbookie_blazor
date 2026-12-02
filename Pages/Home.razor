@@ -1,7 +1,133 @@
-﻿@page "/"
+@page "/"
+@implements IDisposable
+@inject BookService Library
+@inject AuthService Auth
 
-<PageTitle>Home</PageTitle>
+<PageTitle>nookbookie · the library</PageTitle>
 
-<h1>Hello, world!</h1>
+<section class="hero">
+    <h1>NOOKBOOKIE</h1>
+    <p>Wander the sea of books and settle in this small corner of the internet.</p>
+    <input class="input search"
+           type="search"
+           placeholder="Search by title or author…"
+           aria-label="Search books"
+           @bind="search"
+           @bind:event="oninput" />
+</section>
 
-Welcome to your new app.
+@if (!Auth.IsConfigured)
+{
+    <div class="notice">
+        <strong>Almost there!</strong> Add your Supabase project URL and anon key to
+        <code>wwwroot/appsettings.json</code>, then run <code>supabase/setup.sql</code> in the Supabase SQL editor.
+    </div>
+}
+else if (loading)
+{
+    <p class="muted center">Dusting off the shelves…</p>
+}
+else if (error is not null)
+{
+    <div class="notice error">@error</div>
+}
+else
+{
+    <Bookshelf Books="Filtered" OnSelect="Open" />
+
+    @if (books.Count == 0)
+    {
+        <p class="muted center">The shelves are empty. <a href="write">Write the very first book!</a></p>
+    }
+    else if (Filtered.Count == 0)
+    {
+        <p class="muted center">No books match “@search”.</p>
+    }
+}
+
+@if (selected is not null)
+{
+    <BookModal Book="selected"
+               IsSaved="Library.SavedBookIds.Contains(selected.Id)"
+               OnClose="Close"
+               OnToggleSaved="ToggleSaved" />
+}
+
+@if (toast is not null)
+{
+    <div class="toast" role="status">@toast</div>
+}
+
+@code {
+    private List<Book> books = new();
+    private bool loading = true;
+    private string? error;
+    private string? toast;
+    private string search = "";
+    private Book? selected;
+
+    private IReadOnlyList<Book> Filtered =>
+        string.IsNullOrWhiteSpace(search)
+            ? books
+            : books.Where(b => b.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                            || b.AuthorName.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        if (!Auth.IsConfigured) { loading = false; return; }
+
+        try
+        {
+            books = await Library.GetPublishedBooksAsync();
+            if (Auth.IsSignedIn) await Library.RefreshSavedAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        loading = false;
+    }
+
+    private void OnAuthChanged() => _ = InvokeAsync(async () =>
+    {
+        try { await Library.RefreshSavedAsync(); } catch { }
+        StateHasChanged();
+    });
+
+    private void Open(Book book) => selected = book;
+
+    private void Close() => selected = null;
+
+    private async Task ToggleSaved()
+    {
+        if (selected is null) return;
+        try
+        {
+            var nowSaved = await Library.ToggleSavedAsync(selected.Id);
+            ShowToast(nowSaved ? "Shelved to your shelf" : "Removed from your shelf");
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message);
+        }
+    }
+
+    private void ShowToast(string message)
+    {
+        toast = message;
+        _ = ClearToastAsync(message);
+    }
+
+    private async Task ClearToastAsync(string message)
+    {
+        await Task.Delay(2500);
+        if (toast == message)
+        {
+            toast = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

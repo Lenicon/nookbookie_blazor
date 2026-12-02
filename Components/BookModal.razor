@@ -1,0 +1,108 @@
+@* The popup that opens when you click a book on the shelf. *@
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="@Book.Title"
+         @onclick="() => { }" @onclick:stopPropagation="true">
+
+        <button type="button" class="modal-x" @onclick="Close" aria-label="Close">✕</button>
+
+        <div class="modal-grid">
+            <div class="modal-cover">
+                @if (!string.IsNullOrWhiteSpace(Book.CoverUrl))
+                {
+                    <img class="cover-img" src="@Book.CoverUrl" alt="Cover of @Book.Title" />
+                }
+                else
+                {
+                    var look = BookStyle.For(Book.Id);
+                    <div class="cover-fallback" style="--bg:@look.Bg;--fg:@look.Fg">
+                        <span class="cover-title">@Book.Title</span>
+                        <span class="cover-author">by @Book.AuthorName</span>
+                    </div>
+                }
+            </div>
+
+            <div class="modal-info">
+                <div class="modal-title-row">
+                    <div>
+                        <h2>@Book.Title</h2>
+                        <p class="byline">by <strong>@Book.AuthorName</strong></p>
+                        @if (!Book.IsPublished)
+                        {
+                            <span class="badge draft">Draft · only you can see this</span>
+                        }
+                    </div>
+                    <button type="button"
+                            class="star-btn @(IsSaved ? "on" : "")"
+                            @onclick="ToggleStar"
+                            title="@(IsSaved ? "Remove from my shelf" : "Save to my shelf")"
+                            aria-label="@(IsSaved ? "Remove from my shelf" : "Save to my shelf")"
+                            aria-pressed="@(IsSaved ? "true" : "false")">
+                        @(IsSaved ? "★" : "☆")
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Book.Description))
+                {
+                    <p class="blurb">@Book.Description</p>
+                }
+                else
+                {
+                    <p class="blurb muted">No description yet.</p>
+                }
+
+                <h3 class="section-label">Chapters</h3>
+                @if (Book.Chapters.Count == 0)
+                {
+                    <p class="muted">No chapters yet.</p>
+                }
+                else
+                {
+                    <ol class="chapter-list">
+                        @foreach (var c in Book.Chapters)
+                        {
+                            <li>
+                                <a href="@($"read/{Book.Id}/{c.ChapterNumber}")">
+                                    <span class="ch-num">@c.ChapterNumber</span>
+                                    <span>@c.Title</span>
+                                </a>
+                            </li>
+                        }
+                    </ol>
+                }
+
+                <div class="modal-actions">
+                    @if (Book.Chapters.Count > 0)
+                    {
+                        <a class="btn btn-primary" href="@($"read/{Book.Id}")">Start reading</a>
+                    }
+                    @if (Auth.UserId == Book.AuthorId)
+                    {
+                        <a class="btn btn-soft" href="@($"write/{Book.Id}")">Edit this book</a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Book Book { get; set; } = default!;
+    [Parameter] public bool IsSaved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnToggleSaved { get; set; }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task ToggleStar()
+    {
+        if (!Auth.IsSignedIn)
+        {
+            Nav.NavigateTo("login");
+            return;
+        }
+        await OnToggleSaved.InvokeAsync();
+    }
+}

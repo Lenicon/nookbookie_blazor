@@ -1,0 +1,46 @@
+@* A big wooden bookcase. Every book is a clickable spine. *@
+
+<div class="bookcase">
+    @{ var shelves = BuildShelves(); }
+    @for (var s = 0; s < shelves.Count; s++)
+    {
+        var row = shelves[s];
+        <div class="shelf">
+            <div class="shelf-books">
+                @foreach (var book in row)
+                {
+                    var look = BookStyle.For(book.Id);
+                    <button type="button"
+                            class="spine"
+                            style="--bg:@look.Bg;--fg:@look.Fg;height:@(look.Height)px;width:@(look.Width)px"
+                            title="@book.Title"
+                            aria-label="Open @book.Title"
+                            @onclick="() => OnSelect.InvokeAsync(book)">
+                        <span class="spine-band"></span>
+                        <span class="spine-title">@book.Title</span>
+                        <span class="spine-band"></span>
+                    </button>
+                }
+            </div>
+            <div class="shelf-plank"></div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Book> Books { get; set; } = Array.Empty<Book>();
+    [Parameter] public EventCallback<Book> OnSelect { get; set; }
+
+    /// <summary>How many books sit on one shelf before the next shelf starts.</summary>
+    [Parameter] public int PerShelf { get; set; } = 8;
+
+    /// <summary>The bookcase always shows at least this many shelves, even when it is empty.</summary>
+    [Parameter] public int MinShelves { get; set; } = 3;
+
+    private List<List<Book>> BuildShelves()
+    {
+        var rows = Books.Chunk(Math.Max(1, PerShelf)).Select(c => c.ToList()).ToList();
+        while (rows.Count < MinShelves) rows.Add(new List<Book>());
+        return rows;
+    }
+}
