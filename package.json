@@ -1,5 +1,22 @@
 {
-  "dependencies": {
+  "name": "nookbookie",
+  "version": "1.0.0",
+  "description": "A cozy Blazor WebAssembly bookshelf. Browse a big wooden bookcase, click a book to see its title, author and chapters, ★ star it to keep it on **My Shelf**, read it, or write your own.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lenicon/nookbookie_blazor.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Lenicon/nookbookie_blazor/issues"
+  },
+  "homepage": "https://github.com/Lenicon/nookbookie_blazor#readme",
+  "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
     "tailwindcss": "^4.3.5"
   }
