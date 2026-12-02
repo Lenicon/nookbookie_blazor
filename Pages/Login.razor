@@ -1,0 +1,117 @@
+@page "/login"
+@inject AuthService Auth
+@inject BookService Library
+@inject NavigationManager Nav
+
+<PageTitle>nookbookie · log in</PageTitle>
+
+<div class="auth-card">
+    <h1>@(signUp ? "Join the nook" : "Welcome back")</h1>
+    <p class="muted">@(signUp ? "Make an account to save books and write your own." : "Log in to open your shelf and your stories.")</p>
+
+    @if (!Auth.IsConfigured)
+    {
+        <div class="notice">Supabase isn't configured yet. Fill in <code>wwwroot/appsettings.json</code> first.</div>
+    }
+
+    <form @onsubmit="Submit" @onsubmit:preventDefault="true">
+        @if (signUp)
+        {
+            <div class="field">
+                <label for="username">Pen name</label>
+                <input id="username" class="input" @bind="username" autocomplete="nickname" maxlength="40" placeholder="How should authors be credited?" />
+            </div>
+        }
+        <div class="field">
+            <label for="email">Email</label>
+            <input id="email" class="input" type="email" @bind="email" autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" class="input" type="password" @bind="password"
+                   autocomplete="@(signUp ? "new-password" : "current-password")" placeholder="At least 6 characters" />
+        </div>
+
+        @if (message is not null)
+        {
+            <div class="notice @(isError ? "error" : "ok")">@message</div>
+        }
+
+        <button type="submit" class="btn btn-primary wide" disabled="@busy">
+            @(busy ? "One moment…" : signUp ? "Create account" : "Log in")
+        </button>
+    </form>
+
+    <p class="switch">
+        @if (signUp)
+        {
+            <span>Already have an account?</span>
+            <button type="button" class="link-btn" @onclick="() => SetMode(false)">Log in</button>
+        }
+        else
+        {
+            <span>New here?</span>
+            <button type="button" class="link-btn" @onclick="() => SetMode(true)">Create an account</button>
+        }
+    </p>
+</div>
+
+@code {
+    private bool signUp;
+    private bool busy;
+    private bool isError;
+    private string email = "";
+    private string password = "";
+    private string username = "";
+    private string? message;
+
+    private void SetMode(bool toSignUp)
+    {
+        signUp = toSignUp;
+        message = null;
+    }
+
+    private async Task Submit()
+    {
+        message = null;
+        if (!Auth.IsConfigured) { Fail("Supabase isn't configured yet."); return; }
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password)) { Fail("Please fill in your email and password."); return; }
+        if (signUp && string.IsNullOrWhiteSpace(username)) { Fail("Please choose a pen name."); return; }
+
+        busy = true;
+        try
+        {
+            if (signUp)
+            {
+                var outcome = await Auth.SignUpAsync(email.Trim(), password, username.Trim());
+                if (outcome == SignUpOutcome.ConfirmEmail)
+                {
+                    isError = false;
+                    message = "Almost there! Check your email for a confirmation link, then log in.";
+                    signUp = false;
+                    busy = false;
+                    return;
+                }
+                await Library.EnsureProfileAsync(username.Trim());
+            }
+            else
+            {
+                await Auth.SignInAsync(email.Trim(), password);
+                await Library.EnsureProfileAsync(null);
+            }
+
+            Nav.NavigateTo("");
+        }
+        catch (Exception ex)
+        {
+            Fail(ex.Message);
+        }
+        busy = false;
+    }
+
+    private void Fail(string text)
+    {
+        isError = true;
+        message = text;
+    }
+}

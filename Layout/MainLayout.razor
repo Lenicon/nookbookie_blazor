@@ -1,16 +1,51 @@
-﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Nav
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="">
+            <img src="favicon.png" class="brand-mark" width="32" height="32" alt="nookbookie logo" />
+            <span>nookbookie.web.app</span>
+        </a>
+
+        <nav class="topnav">
+            <NavLink href="" Match="NavLinkMatch.All">Library</NavLink>
+            <NavLink href="shelf">My Shelf</NavLink>
+            <NavLink href="write">Write</NavLink>
+        </nav>
+
+        <div class="auth-box">
+            @if (Auth.IsSignedIn)
+            {
+                <span class="hello">Hi, <strong>@Auth.DisplayName</strong></span>
+                <button type="button" class="btn btn-soft btn-sm" @onclick="SignOut">Log out</button>
+            }
+            else
+            {
+                <a class="btn btn-primary btn-sm" href="login">Log in</a>
+            }
         </div>
+    </header>
 
-        <article class="content px-4">
-            @Body
-        </article>
+    <main class="content">
+        @Body
     </main>
+
+    <footer class="foot">Made with ❤ by Len.icon</footer>
 </div>
+
+@code {
+    protected override void OnInitialized() => Auth.Changed += OnAuthChanged;
+
+    private void OnAuthChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task SignOut()
+    {
+        await Auth.SignOutAsync();
+        Nav.NavigateTo("");
+    }
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}
