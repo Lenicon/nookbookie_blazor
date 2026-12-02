@@ -1,0 +1,134 @@
+@page "/write"
+@implements IDisposable
+@inject BookService Library
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>nookbookie · write</PageTitle>
+
+<section class="hero">
+    <h1>Your writing desk</h1>
+    <p>Start a new story, or pick up where you left off.</p>
+</section>
+
+@if (!Auth.IsSignedIn)
+{
+    <div class="empty-state">
+        <p>Log in to start writing your own books.</p>
+        <a class="btn btn-primary" href="login">Log in</a>
+    </div>
+}
+else
+{
+    <section class="card narrow mt-10">
+        <h2>Start a new book</h2>
+        <div class="field">
+            <label for="nb-title">Title</label>
+            <input id="nb-title" class="input" @bind="newTitle" maxlength="120" placeholder="The Lantern Keeper" />
+        </div>
+        <div class="field">
+            <label for="nb-desc">What's it about? <span class="muted">(optional)</span></label>
+            <textarea id="nb-desc" class="input" rows="3" @bind="newDescription" placeholder="A short blurb to tempt readers…"></textarea>
+        </div>
+        @if (error is not null)
+        {
+            <div class="notice error">@error</div>
+        }
+        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="Create">
+            @(busy ? "Binding…" : "Create book")
+        </button>
+    </section>
+
+    <h2 class="list-heading">My books</h2>
+
+    @if (loading)
+    {
+        <p class="muted">Loading your books…</p>
+    }
+    else if (books.Count == 0)
+    {
+        <p class="muted">You haven't written anything yet. Your first book is one title (and a lot of typing and thinking) away.</p>
+    }
+    else
+    {
+        <div class="book-rows">
+            @foreach (var b in books)
+            {
+                var look = BookStyle.For(b.Id);
+                <div class="book-row">
+                    <div class="mini-spine" style="--bg:@look.Bg;--fg:@look.Fg"></div>
+                    <div class="book-row-info">
+                        <h3>@b.Title</h3>
+                        <p class="muted">
+                            @b.Chapters.Count @(b.Chapters.Count == 1 ? "chapter" : "chapters") ·
+                            @if (b.IsPublished)
+                            {
+                                <span class="badge published">On the shelf</span>
+                            }
+                            else
+                            {
+                                <span class="badge draft">Draft</span>
+                            }
+                        </p>
+                    </div>
+                    <a class="btn btn-soft btn-sm" href="@($"write/{b.Id}")">Edit</a>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<Book> books = new();
+    private bool loading = true;
+    private bool busy;
+    private string? error;
+    private string newTitle = "";
+    private string newDescription = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!Auth.IsSignedIn) { loading = false; return; }
+        try
+        {
+            books = await Library.GetMyBooksAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        loading = false;
+    }
+
+    private void OnAuthChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task Create()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(newTitle)) { error = "Every book needs a title."; return; }
+
+        busy = true;
+        try
+        {
+            var book = await Library.CreateBookAsync(newTitle, newDescription, null);
+            Nav.NavigateTo($"write/{book.Id}");
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

@@ -1,0 +1,418 @@
+@page "/write/{BookId:guid}"
+@inject BookService Library
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(book is null ? "Edit book" : $"Editing {book.Title}")</PageTitle>
+
+@if (!Auth.IsSignedIn)
+{
+    <div class="empty-state">
+        <p>Log in to edit your books.</p>
+        <a class="btn btn-primary" href="login">Log in</a>
+    </div>
+}
+else if (loading)
+{
+    <p class="muted center">Opening your manuscript…</p>
+}
+else if (book is null)
+{
+    <div class="empty-state">
+        <h1>Book not found</h1>
+        <a class="btn btn-primary" href="write">Back to my books</a>
+    </div>
+}
+else if (book.AuthorId != Auth.UserId)
+{
+    <div class="empty-state">
+        <h1>This isn't your book</h1>
+        <p>Only the author can edit it.</p>
+        <a class="btn btn-primary" href="write">Back to my books</a>
+    </div>
+}
+else
+{
+    <div class="editor-head">
+        <a class="back-link" href="write">← My books</a>
+        <h1>@book.Title</h1>
+        @if (book.IsPublished)
+        {
+            <span class="badge published">On the shelf</span>
+        }
+        else
+        {
+            <span class="badge draft">Draft</span>
+        }
+    </div>
+
+    @* ------------------------------------------------ details *@
+    <section class="card">
+        <h2>Book details</h2>
+        <div class="two-col">
+            <div class="field">
+                <label for="b-title">Title</label>
+                <input id="b-title" class="input" @bind="titleInput" maxlength="120" />
+            </div>
+            <div class="field">
+                <label for="b-cover">Cover image link <span class="muted">(optional)</span></label>
+                <input id="b-cover" class="input" @bind="coverInput" placeholder="https://…" />
+            </div>
+        </div>
+        <div class="field">
+            <label for="b-desc">Description</label>
+            <textarea id="b-desc" class="input" rows="3" @bind="descInput" placeholder="A short blurb to tempt readers…"></textarea>
+        </div>
+        <div class="btn-row">
+            <button type="button" class="btn btn-primary" disabled="@busy" @onclick="SaveDetails">Save details</button>
+            <button type="button" class="btn btn-soft" disabled="@busy" @onclick="TogglePublish">
+                @(book.IsPublished ? "Take off the shelf" : "Put on the shelf (publish)")
+            </button>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-danger" disabled="@busy" @onclick="DeleteBook">Delete book</button>
+        </div>
+        @if (!book.IsPublished)
+        {
+            <p class="muted small">Drafts are only visible to you. Publish when you're ready for readers.</p>
+        }
+    </section>
+
+    @* ------------------------------------------------ chapters + pages *@
+    <div class="editor-grid">
+        <aside class="card chapters-panel">
+            <h2>Chapters</h2>
+
+            @if (book.Chapters.Count == 0)
+            {
+                <p class="muted small">No chapters yet. Add your first one below.</p>
+            }
+            else
+            {
+                <ul class="chapter-pick">
+                    @foreach (var c in book.Chapters)
+                    {
+                        <li>
+                            <button type="button"
+                                    class="@(selected?.Id == c.Id ? "active" : "")"
+                                    @onclick="() => SelectChapter(c)">
+                                <span class="ch-num">@c.ChapterNumber</span>
+                                <span class="ch-name">@c.Title</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <div class="field add-chapter">
+                <label for="new-ch">New chapter</label>
+                <input id="new-ch" class="input" @bind="newChapterTitle" @bind:event="oninput"
+                       placeholder="Chapter title" maxlength="120" />
+                <button type="button" class="btn btn-soft btn-sm" disabled="@busy" @onclick="AddChapter">+ Add chapter</button>
+            </div>
+        </aside>
+
+        <section class="card pages-panel">
+            @if (selected is null)
+            {
+                <h2>Pages</h2>
+                <p class="muted">Pick a chapter on the left (or add one) to start writing.</p>
+            }
+            else
+            {
+                <div class="chapter-head">
+                    <div class="field grow">
+                        <label for="ch-title">Chapter @selected.ChapterNumber title</label>
+                        <input id="ch-title" class="input" @bind="chapterTitleInput" maxlength="120" />
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm" disabled="@busy" @onclick="SaveChapterTitle">Rename</button>
+                    <button type="button" class="btn btn-danger btn-sm" disabled="@busy" @onclick="DeleteChapter">Delete chapter</button>
+                </div>
+
+                @foreach (var p in pages)
+                {
+                    <div class="page-edit">
+                        <div class="page-edit-head">
+                            <strong>Page @p.Page.PageNumber</strong>
+                            @if (p.Dirty)
+                            {
+                                <span class="badge draft">unsaved</span>
+                            }
+                            <span class="spacer"></span>
+                            <button type="button" class="btn btn-soft btn-sm" disabled="@(busy || !p.Dirty)" @onclick="() => SavePage(p)">Save page</button>
+                            <button type="button" class="btn btn-danger btn-sm" disabled="@busy" @onclick="() => DeletePage(p)">Delete</button>
+                        </div>
+                        <textarea class="input page-text" rows="10"
+                                  @bind="p.Page.Content" @bind:event="oninput"
+                                  placeholder="Once upon a time…"></textarea>
+                    </div>
+                }
+
+                <div class="btn-row">
+                    <button type="button" class="btn btn-soft" disabled="@busy" @onclick="AddPage">+ Add page</button>
+                    <button type="button" class="btn btn-primary" disabled="@(busy || !pages.Any(p => p.Dirty))" @onclick="SaveAllPages">Save all pages</button>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@if (toast is not null)
+{
+    <div class="toast" role="status">@toast</div>
+}
+
+@code {
+    [Parameter] public Guid BookId { get; set; }
+
+    private sealed class PageEdit
+    {
+        public BookPage Page { get; init; } = default!;
+        public string Saved { get; set; } = "";
+        public bool Dirty => Page.Content != Saved;
+    }
+
+    private Book? book;
+    private Chapter? selected;
+    private List<PageEdit> pages = new();
+
+    private string titleInput = "";
+    private string descInput = "";
+    private string coverInput = "";
+    private string chapterTitleInput = "";
+    private string newChapterTitle = "";
+
+    private bool loading = true;
+    private bool busy;
+    private string? toast;
+
+    // ---------------------------------------------------------------- loading
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (book is not null && book.Id == BookId) return;
+        loading = true;
+        selected = null;
+        pages = new List<PageEdit>();
+
+        try
+        {
+            if (Auth.IsSignedIn)
+            {
+                book = await Library.GetBookAsync(BookId);
+                if (book is not null)
+                {
+                    titleInput = book.Title;
+                    descInput = book.Description;
+                    coverInput = book.CoverUrl ?? "";
+                    if (book.Chapters.Count > 0) await SelectChapter(book.Chapters[0]);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message);
+        }
+        loading = false;
+    }
+
+    private async Task SelectChapter(Chapter chapter)
+    {
+        if (pages.Any(p => p.Dirty) && selected is not null && selected.Id != chapter.Id)
+        {
+            var leave = await JS.InvokeAsync<bool>("confirm", "You have unsaved pages in this chapter. Switch anyway and lose those changes?");
+            if (!leave) return;
+        }
+
+        selected = chapter;
+        chapterTitleInput = chapter.Title;
+        await Run(async () =>
+        {
+            var rows = await Library.GetPagesAsync(chapter.Id);
+            pages = rows.Select(r => new PageEdit { Page = r, Saved = r.Content }).ToList();
+        });
+    }
+
+    // ---------------------------------------------------------------- book
+
+    private Task SaveDetails() => Run(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(titleInput)) { ShowToast("Every book needs a title."); return; }
+        await Library.UpdateBookAsync(book!.Id, titleInput, descInput, coverInput);
+        book.Title = titleInput.Trim();
+        book.Description = descInput.Trim();
+        book.CoverUrl = string.IsNullOrWhiteSpace(coverInput) ? null : coverInput.Trim();
+        ShowToast("Details saved ✓");
+    });
+
+    private Task TogglePublish() => Run(async () =>
+    {
+        var publish = !book!.IsPublished;
+        if (publish && book.Chapters.Count == 0)
+        {
+            ShowToast("Add at least one chapter before publishing.");
+            return;
+        }
+        await Library.SetPublishedAsync(book.Id, publish);
+        book.IsPublished = publish;
+        ShowToast(publish ? "Your book is on the shelf 🎉" : "Moved back to drafts");
+    });
+
+    private async Task DeleteBook()
+    {
+        var ok = await JS.InvokeAsync<bool>("confirm", $"Delete “{book!.Title}” and everything in it? This can't be undone.");
+        if (!ok) return;
+
+        await Run(async () =>
+        {
+            await Library.DeleteBookAsync(book.Id);
+            Nav.NavigateTo("write");
+        });
+    }
+
+    // ---------------------------------------------------------------- chapters
+
+    private Task AddChapter() => Run(async () =>
+    {
+        var number = (book!.Chapters.Count == 0 ? 0 : book.Chapters.Max(c => c.ChapterNumber)) + 1;
+        var title = string.IsNullOrWhiteSpace(newChapterTitle) ? $"Chapter {number}" : newChapterTitle;
+
+        var chapter = await Library.AddChapterAsync(book.Id, title, number);
+        await Library.AddPageAsync(chapter.Id, 1, ""); // every chapter starts with one blank page
+
+        book.Chapters.Add(chapter);
+        newChapterTitle = "";
+        selected = chapter;
+        chapterTitleInput = chapter.Title;
+        pages = (await Library.GetPagesAsync(chapter.Id))
+            .Select(r => new PageEdit { Page = r, Saved = r.Content }).ToList();
+    });
+
+    private Task SaveChapterTitle() => Run(async () =>
+    {
+        if (selected is null) return;
+        if (string.IsNullOrWhiteSpace(chapterTitleInput)) { ShowToast("A chapter needs a title."); return; }
+        await Library.UpdateChapterAsync(selected.Id, chapterTitleInput);
+        selected.Title = chapterTitleInput.Trim();
+        ShowToast("Chapter renamed ✓");
+    });
+
+    private async Task DeleteChapter()
+    {
+        if (selected is null || book is null) return;
+        var ok = await JS.InvokeAsync<bool>("confirm", $"Delete “{selected.Title}” and all its pages?");
+        if (!ok) return;
+
+        await Run(async () =>
+        {
+            var gone = selected;
+            await Library.DeleteChapterAsync(gone.Id);
+            book.Chapters.Remove(gone);
+
+            // keep the numbering tidy: 1, 2, 3 …
+            for (var i = 0; i < book.Chapters.Count; i++)
+            {
+                var c = book.Chapters[i];
+                if (c.ChapterNumber != i + 1)
+                {
+                    await Library.SetChapterNumberAsync(c.Id, i + 1);
+                    c.ChapterNumber = i + 1;
+                }
+            }
+
+            selected = null;
+            pages = new List<PageEdit>();
+            if (book.Chapters.Count > 0)
+            {
+                selected = book.Chapters[0];
+                chapterTitleInput = selected.Title;
+                pages = (await Library.GetPagesAsync(selected.Id))
+                    .Select(r => new PageEdit { Page = r, Saved = r.Content }).ToList();
+            }
+            ShowToast("Chapter deleted");
+        });
+    }
+
+    // ---------------------------------------------------------------- pages
+
+    private Task AddPage() => Run(async () =>
+    {
+        if (selected is null) return;
+        var number = (pages.Count == 0 ? 0 : pages.Max(p => p.Page.PageNumber)) + 1;
+        var page = await Library.AddPageAsync(selected.Id, number, "");
+        pages.Add(new PageEdit { Page = page, Saved = page.Content });
+    });
+
+    private Task SavePage(PageEdit edit) => Run(async () =>
+    {
+        await Library.UpdatePageAsync(edit.Page.Id, edit.Page.Content);
+        edit.Saved = edit.Page.Content;
+        ShowToast($"Page {edit.Page.PageNumber} saved ✓");
+    });
+
+    private Task SaveAllPages() => Run(async () =>
+    {
+        var dirty = pages.Where(p => p.Dirty).ToList();
+        foreach (var edit in dirty)
+        {
+            await Library.UpdatePageAsync(edit.Page.Id, edit.Page.Content);
+            edit.Saved = edit.Page.Content;
+        }
+        ShowToast($"Saved {dirty.Count} {(dirty.Count == 1 ? "page" : "pages")} ✓");
+    });
+
+    private async Task DeletePage(PageEdit edit)
+    {
+        var ok = await JS.InvokeAsync<bool>("confirm", $"Delete page {edit.Page.PageNumber}?");
+        if (!ok) return;
+
+        await Run(async () =>
+        {
+            await Library.DeletePageAsync(edit.Page.Id);
+            pages.Remove(edit);
+
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var p = pages[i].Page;
+                if (p.PageNumber != i + 1)
+                {
+                    await Library.SetPageNumberAsync(p.Id, i + 1);
+                    p.PageNumber = i + 1;
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message);
+        }
+        busy = false;
+    }
+
+    private void ShowToast(string message)
+    {
+        toast = message;
+        _ = ClearToastAsync(message);
+    }
+
+    private async Task ClearToastAsync(string message)
+    {
+        await Task.Delay(3000);
+        if (toast == message)
+        {
+            toast = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}
