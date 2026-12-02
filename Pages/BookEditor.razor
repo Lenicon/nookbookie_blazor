@@ -67,14 +67,14 @@ else
         <div class="btn-row">
             <button type="button" class="btn btn-primary" disabled="@busy" @onclick="SaveDetails">Save details</button>
             <button type="button" class="btn btn-soft" disabled="@busy" @onclick="TogglePublish">
-                @(book.IsPublished ? "Take off the shelf" : "Put on the shelf (publish)")
+                @(book.IsPublished ? "Take off the shelf" : "Put on the shelf (Publish)")
             </button>
             <span class="spacer"></span>
             <button type="button" class="btn btn-danger" disabled="@busy" @onclick="DeleteBook">Delete book</button>
         </div>
         @if (!book.IsPublished)
         {
-            <p class="muted small mt-10">Drafts are only visible to you. Publish when you're ready for readers.</p>
+            <p class="muted small pt-4">Drafts are only visible to you. Publish when you're ready for readers.</p>
         }
     </section>
 

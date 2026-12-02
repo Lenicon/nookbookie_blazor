@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+@layer base {
+  h1 {
+    font-size: var(--text-3xl);
+    font-weight: var(--font-weight-bold);
+    margin-bottom: 0.5rem;
+  }
+  h2 {
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-bold);
+    margin-bottom: 0.5rem;
+  }
+  h3 {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-semibold);
+  }
+  h4 {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+  }
+  h5 {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
 :root {
     --cream: #f6ecd9;
     --paper: #fcf6e9;
