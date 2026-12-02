@@ -41,8 +41,8 @@ project.fragment.lock.json
 artifacts/
 wwwroot/lib/
 # Uncomment below if you compile CSS/JS via npm/Sass/Tailwind
-# node_modules/
-# wwwroot/css/app.min.css
+node_modules/
+wwwroot/css/app.min.css
 
 # Publish outputs
 [Pp]ublish/
@@ -78,4 +78,5 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-supabase_schema.txt
+
+wwwroot/appsettings.json
