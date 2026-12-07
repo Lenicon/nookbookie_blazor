@@ -1,3 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mkdir -p wwwroot
 cat <<EOF > wwwroot/appsettings.Production.json
 {
   "Supabase": {
@@ -7,7 +11,7 @@ cat <<EOF > wwwroot/appsettings.Production.json
 }
 EOF
 
-curl -sSL https://dot.net > dotnet-install.sh
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
 chmod +x dotnet-install.sh
 ./dotnet-install.sh -c 10.0 -InstallDir ./dotnet
 ./dotnet/dotnet --version
