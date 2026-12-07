@@ -1,7 +1,11 @@
 # 📚 NOOKBOOKIE
 
-A cozy Blazor WebAssembly bookshelf. Browse a big wooden bookcase, click a book to see its
-title, author and chapters, ★ star it to keep it on **My Shelf**, read it, or write your own.
+A cozy library featuring various books, short stories, and other written works from different authors, well, that's the idea at least. This is for a final project for App Development and I'm planning to make it into a proper website.
+
+Currently made in Blazor WebAssembly, working on a new one where it's made in NextJS.
+
+Proper Website (Planning): https://nookbookie.web.app
+
 
 ## Setup
 

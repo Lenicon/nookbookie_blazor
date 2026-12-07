@@ -1,7 +1,7 @@
 {
   "name": "nookbookie",
   "version": "1.0.0",
-  "description": "A cozy Blazor WebAssembly bookshelf. Browse a big wooden bookcase, click a book to see its title, author and chapters, ★ star it to keep it on **My Shelf**, read it, or write your own.",
+  "description": "A cozy library featuring various books, short stories, and other written works from different authors.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
